@@ -1,0 +1,20 @@
+Name: forum-api
+Host: 0.0.0.0
+Port: 18888
+
+Mysql:
+  DataSource: root:123456@tcp(127.0.0.1:3306)/community_forum?charset=utf8mb4&parseTime=true&loc=Local
+
+Jwt:
+  AccessSecret: forum-jwt-secret-key-2024-very-secure
+  AccessExpire: 86400
+
+Log:
+  ServiceName: forum-api
+  Mode: file
+  Path: ./logs
+  Level: info
+
+Redis:
+  Host: 127.0.0.1:6379
+  Type: node
