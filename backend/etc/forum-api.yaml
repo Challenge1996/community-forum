@@ -1,9 +1,9 @@
 Name: forum-api
 Host: 0.0.0.0
-Port: 8888
+Port: 18888
 
 Mysql:
-  DataSource: root:password@tcp(127.0.0.1:3306)/community_forum?charset=utf8mb4&parseTime=true&loc=Local
+  DataSource: root:123456@tcp(127.0.0.1:3306)/community_forum?charset=utf8mb4&parseTime=true&loc=Local
 
 Jwt:
   AccessSecret: forum-jwt-secret-key-2024-very-secure

@@ -70,54 +70,56 @@ func main() {
 	)
 
 	server.AddRoutes(
-		[]rest.Route{
-			{
-				Method:  http.MethodGet,
-				Path:    "/api/user/current",
-				Handler: handler.GetCurrentUserHandler(ctx),
-			},
-			{
-				Method:  http.MethodPut,
-				Path:    "/api/user/update",
-				Handler: handler.UpdateUserInfoHandler(ctx),
-			},
-			{
-				Method:  http.MethodPost,
-				Path:    "/api/post/create",
-				Handler: handler.CreatePostHandler(ctx),
-			},
-			{
-				Method:  http.MethodPut,
-				Path:    "/api/post/update",
-				Handler: handler.UpdatePostHandler(ctx),
-			},
-			{
-				Method:  http.MethodDelete,
-				Path:    "/api/post/delete",
-				Handler: handler.DeletePostHandler(ctx),
-			},
-			{
-				Method:  http.MethodGet,
-				Path:    "/api/post/count",
-				Handler: handler.GetPostCountHandler(ctx),
-			},
-			{
-				Method:  http.MethodPost,
-				Path:    "/api/comment/create",
-				Handler: handler.CreateCommentHandler(ctx),
-			},
-			{
-				Method:  http.MethodDelete,
-				Path:    "/api/comment/delete",
-				Handler: handler.DeleteCommentHandler(ctx),
-			},
-			{
-				Method:  http.MethodPost,
-				Path:    "/api/like/toggle",
-				Handler: handler.ToggleLikeHandler(ctx),
-			},
-		},
-		rest.WithJwt(jwtMiddleware.Handle),
+		rest.WithMiddleware(
+			jwtMiddleware.Handle,
+			[]rest.Route{
+				{
+					Method:  http.MethodGet,
+					Path:    "/api/user/current",
+					Handler: handler.GetCurrentUserHandler(ctx),
+				},
+				{
+					Method:  http.MethodPut,
+					Path:    "/api/user/update",
+					Handler: handler.UpdateUserInfoHandler(ctx),
+				},
+				{
+					Method:  http.MethodPost,
+					Path:    "/api/post/create",
+					Handler: handler.CreatePostHandler(ctx),
+				},
+				{
+					Method:  http.MethodPut,
+					Path:    "/api/post/update",
+					Handler: handler.UpdatePostHandler(ctx),
+				},
+				{
+					Method:  http.MethodDelete,
+					Path:    "/api/post/delete",
+					Handler: handler.DeletePostHandler(ctx),
+				},
+				{
+					Method:  http.MethodGet,
+					Path:    "/api/post/count",
+					Handler: handler.GetPostCountHandler(ctx),
+				},
+				{
+					Method:  http.MethodPost,
+					Path:    "/api/comment/create",
+					Handler: handler.CreateCommentHandler(ctx),
+				},
+				{
+					Method:  http.MethodDelete,
+					Path:    "/api/comment/delete",
+					Handler: handler.DeleteCommentHandler(ctx),
+				},
+				{
+					Method:  http.MethodPost,
+					Path:    "/api/like/toggle",
+					Handler: handler.ToggleLikeHandler(ctx),
+				},
+			}...,
+		),
 	)
 
 	fmt.Printf("Starting server at %s:%d...\n", c.Host, c.Port)

@@ -15,20 +15,20 @@ func CreatePostHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userIDStr := r.Header.Get("X-User-ID")
 		if userIDStr == "" {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusUnauthorized, "未授权访问"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusUnauthorized, "未授权访问"))
 			return
 		}
 
 		var req model.PostCreateReq
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusBadRequest, "参数解析失败"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusBadRequest, "参数解析失败"))
 			return
 		}
 
 		l := post.NewCreatePostLogic(r.Context(), svcCtx)
 		resp, err := l.CreatePost(userIDStr, &req)
 		if err != nil {
-			httpx.Error(w, err)
+			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return
 		}
 		httpx.OkJson(w, resp)
@@ -39,7 +39,7 @@ func GetPostDetailHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		postIDStr := r.URL.Query().Get("post_id")
 		if postIDStr == "" {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusBadRequest, "缺少帖子ID"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusBadRequest, "缺少帖子ID"))
 			return
 		}
 
@@ -48,7 +48,7 @@ func GetPostDetailHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		l := post.NewGetPostDetailLogic(r.Context(), svcCtx)
 		resp, err := l.GetPostDetail(postIDStr, currentUserIDStr)
 		if err != nil {
-			httpx.Error(w, err)
+			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return
 		}
 		httpx.OkJson(w, resp)
@@ -59,27 +59,27 @@ func UpdatePostHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userIDStr := r.Header.Get("X-User-ID")
 		if userIDStr == "" {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusUnauthorized, "未授权访问"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusUnauthorized, "未授权访问"))
 			return
 		}
 
 		userRole := r.Header.Get("X-Role")
 		postIDStr := r.URL.Query().Get("post_id")
 		if postIDStr == "" {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusBadRequest, "缺少帖子ID"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusBadRequest, "缺少帖子ID"))
 			return
 		}
 
 		var req model.PostUpdateReq
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusBadRequest, "参数解析失败"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusBadRequest, "参数解析失败"))
 			return
 		}
 
 		l := post.NewUpdatePostLogic(r.Context(), svcCtx)
 		resp, err := l.UpdatePost(postIDStr, userIDStr, userRole, &req)
 		if err != nil {
-			httpx.Error(w, err)
+			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return
 		}
 		httpx.OkJson(w, resp)
@@ -90,21 +90,21 @@ func DeletePostHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userIDStr := r.Header.Get("X-User-ID")
 		if userIDStr == "" {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusUnauthorized, "未授权访问"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusUnauthorized, "未授权访问"))
 			return
 		}
 
 		userRole := r.Header.Get("X-Role")
 		postIDStr := r.URL.Query().Get("post_id")
 		if postIDStr == "" {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusBadRequest, "缺少帖子ID"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusBadRequest, "缺少帖子ID"))
 			return
 		}
 
 		l := post.NewDeletePostLogic(r.Context(), svcCtx)
 		resp, err := l.DeletePost(postIDStr, userIDStr, userRole)
 		if err != nil {
-			httpx.Error(w, err)
+			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return
 		}
 		httpx.OkJson(w, resp)
@@ -140,7 +140,7 @@ func GetPostListHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		l := post.NewGetPostListLogic(r.Context(), svcCtx)
 		resp, err := l.GetPostList(req, userIDStr, status)
 		if err != nil {
-			httpx.Error(w, err)
+			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return
 		}
 		httpx.OkJson(w, resp)
@@ -151,14 +151,14 @@ func GetPostCountHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userIDStr := r.Header.Get("X-User-ID")
 		if userIDStr == "" {
-			httpx.Error(w, httpx.NewErrCodeMsg(http.StatusUnauthorized, "未授权访问"))
+			httpx.OkJson(w, model.ErrorResponse(model.StatusUnauthorized, "未授权访问"))
 			return
 		}
 
 		l := post.NewGetPostCountLogic(r.Context(), svcCtx)
 		resp, err := l.GetPostCount(userIDStr)
 		if err != nil {
-			httpx.Error(w, err)
+			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return
 		}
 		httpx.OkJson(w, resp)

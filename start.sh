@@ -98,7 +98,7 @@ init_database() {
     local mysql_host="127.0.0.1"
     local mysql_port="3306"
     local mysql_user="root"
-    local mysql_pass="password"
+    local mysql_pass="123456"
     local mysql_db="community_forum"
     
     print_warn "数据库配置 (来自 backend/etc/forum-api.yaml):"
