@@ -5,6 +5,7 @@ import (
 	"community-forum/internal/svc"
 	"community-forum/internal/utils"
 	"context"
+	"fmt"
 	"mime/multipart"
 
 	"github.com/zeromicro/go-zero/core/logx"
@@ -95,7 +96,7 @@ func (l *UploadMultipleImagesLogic) UploadMultipleImages(files []*multipart.File
 	}
 
 	if len(files) > maxFiles {
-		return model.ErrorResponse(model.StatusBadRequest, "一次最多上传%d张图片", maxFiles), nil
+		return model.ErrorResponse(model.StatusBadRequest, fmt.Sprintf("一次最多上传%d张图片", maxFiles)), nil
 	}
 
 	var successCount int

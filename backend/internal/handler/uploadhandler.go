@@ -4,6 +4,7 @@ import (
 	"community-forum/internal/logic/upload"
 	"community-forum/internal/model"
 	"community-forum/internal/svc"
+	"mime/multipart"
 	"net/http"
 
 	"github.com/zeromicro/go-zero/rest/httpx"
@@ -23,12 +24,21 @@ func UploadImageHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			return
 		}
 
-		file, header, err := r.FormFile("image")
-		if err != nil {
+		possibleFields := []string{"file", "image", "avatar", "cover_image", "coverImage"}
+		var header *multipart.FileHeader
+
+		for _, field := range possibleFields {
+			if file, h, err := r.FormFile(field); err == nil {
+				header = h
+				file.Close()
+				break
+			}
+		}
+
+		if header == nil {
 			httpx.OkJson(w, model.ErrorResponse(model.StatusBadRequest, "请选择要上传的图片"))
 			return
 		}
-		defer file.Close()
 
 		l := upload.NewUploadImageLogic(r.Context(), svcCtx)
 		resp, err := l.UploadImage(header)
@@ -55,15 +65,22 @@ func UploadMultipleImagesHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		}
 
 		form := r.MultipartForm
-		files := form.File["images"]
+		possibleFields := []string{"file", "files", "image", "images"}
+		var allFiles []*multipart.FileHeader
 
-		if len(files) == 0 {
+		for _, field := range possibleFields {
+			if files, ok := form.File[field]; ok && len(files) > 0 {
+				allFiles = append(allFiles, files...)
+			}
+		}
+
+		if len(allFiles) == 0 {
 			httpx.OkJson(w, model.ErrorResponse(model.StatusBadRequest, "请选择要上传的图片"))
 			return
 		}
 
 		l := upload.NewUploadMultipleImagesLogic(r.Context(), svcCtx)
-		resp, err := l.UploadMultipleImages(files)
+		resp, err := l.UploadMultipleImages(allFiles)
 		if err != nil {
 			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return
