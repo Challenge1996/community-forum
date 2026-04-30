@@ -15,4 +15,11 @@ type Config struct {
 		AccessExpire int64
 	}
 	Redis redis.RedisConf
+	Upload struct {
+		Path           string
+		MaxSize        int64
+		AllowedTypes   []string
+		MaxFiles       int
+		URLPrefix      string
+	}
 }

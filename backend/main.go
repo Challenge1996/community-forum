@@ -9,6 +9,8 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/rest"
@@ -27,12 +29,30 @@ func main() {
 		panic(fmt.Sprintf("Failed to connect to database: %v", err))
 	}
 
+	uploadPath := c.Upload.Path
+	if uploadPath == "" {
+		uploadPath = "./uploads"
+	}
+	absUploadPath, err := filepath.Abs(uploadPath)
+	if err != nil {
+		panic(fmt.Sprintf("Failed to get absolute path: %v", err))
+	}
+	if err := os.MkdirAll(absUploadPath, 0755); err != nil {
+		panic(fmt.Sprintf("Failed to create upload directory: %v", err))
+	}
+
 	server := rest.MustNewServer(c.RestConf)
 	defer server.Stop()
 
 	ctx := svc.NewServiceContext(c, db)
 
 	jwtMiddleware := middleware.NewJwtAuthMiddleware(c.Jwt.AccessSecret)
+
+	server.AddRoute(rest.Route{
+		Method:  http.MethodGet,
+		Path:    c.Upload.URLPrefix + "/:filename",
+		Handler: serveStaticFile(absUploadPath, c.Upload.URLPrefix),
+	})
 
 	server.AddRoutes(
 		[]rest.Route{
@@ -118,10 +138,62 @@ func main() {
 					Path:    "/api/like/toggle",
 					Handler: handler.ToggleLikeHandler(ctx),
 				},
+				{
+					Method:  http.MethodPost,
+					Path:    "/api/upload/image",
+					Handler: handler.UploadImageHandler(ctx),
+				},
+				{
+					Method:  http.MethodPost,
+					Path:    "/api/upload/images",
+					Handler: handler.UploadMultipleImagesHandler(ctx),
+				},
 			}...,
 		),
 	)
 
 	fmt.Printf("Starting server at %s:%d...\n", c.Host, c.Port)
+	fmt.Printf("Upload directory: %s\n", absUploadPath)
 	server.Start()
+}
+
+func serveStaticFile(uploadPath string, urlPrefix string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		filename := path[len(urlPrefix)+1:]
+
+		if filename == "" || filename == "/" {
+			http.NotFound(w, r)
+			return
+		}
+
+		if utils.ContainsPathTraversal(filename) {
+			http.NotFound(w, r)
+			return
+		}
+
+		filePath := filepath.Join(uploadPath, filename)
+		cleanPath := filepath.Clean(filePath)
+
+		if !utils.IsSubdirectory(uploadPath, cleanPath) {
+			http.NotFound(w, r)
+			return
+		}
+
+		http.ServeFile(w, r, cleanPath)
+	}
+}
+
+func containsPathTraversal(filename string) bool {
+	return filename == ".." ||
+		len(filename) >= 3 && (filename[:3] == "../" || filename[len(filename)-3:] == "/..") ||
+		len(filename) >= 4 && (filename[:4] == "..\\" || filename[len(filename)-4:] == "\\..")
+}
+
+func isSubdirectory(parent, child string) bool {
+	rel, err := filepath.Rel(parent, child)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !filepath.IsAbs(rel)
 }

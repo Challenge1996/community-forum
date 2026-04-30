@@ -57,7 +57,7 @@ type UserInfoResp struct {
 
 type UserUpdateReq struct {
 	Nickname string `json:"nickname" validate:"max=50"`
-	Avatar   string `json:"avatar" validate:"url"`
+	Avatar   string `json:"avatar"`
 	Bio      string `json:"bio" validate:"max=500"`
 }
 

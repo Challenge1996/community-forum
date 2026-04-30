@@ -18,3 +18,14 @@ Log:
 Redis:
   Host: 127.0.0.1:6379
   Type: node
+
+Upload:
+  Path: ./uploads
+  MaxSize: 10485760
+  AllowedTypes:
+    - image/jpeg
+    - image/png
+    - image/gif
+    - image/webp
+  MaxFiles: 9
+  URLPrefix: /uploads

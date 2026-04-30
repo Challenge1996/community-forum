@@ -51,16 +51,16 @@ func (Post) TableName() string {
 type PostCreateReq struct {
 	Title      string   `json:"title" validate:"required,min=1,max=200"`
 	Content    string   `json:"content" validate:"required"`
-	CoverImage string   `json:"cover_image" validate:"url"`
-	Images     []string `json:"images" validate:"dive,url"`
+	CoverImage string   `json:"cover_image"`
+	Images     []string `json:"images"`
 	Status     string   `json:"status" validate:"oneof=draft published"`
 }
 
 type PostUpdateReq struct {
 	Title      string   `json:"title" validate:"min=1,max=200"`
 	Content    string   `json:"content"`
-	CoverImage string   `json:"cover_image" validate:"url"`
-	Images     []string `json:"images" validate:"dive,url"`
+	CoverImage string   `json:"cover_image"`
+	Images     []string `json:"images"`
 	Status     string   `json:"status" validate:"oneof=draft published archived deleted"`
 }
 

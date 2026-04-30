@@ -20,11 +20,36 @@
           />
         </el-form-item>
 
-        <el-form-item label="封面图片 (选填)" prop="cover_image">
-          <el-input
-            v-model="postForm.cover_image"
-            placeholder="请输入封面图片URL"
-          />
+        <el-form-item label="封面图片 (选填)">
+          <div class="cover-image-section">
+            <div v-if="postForm.cover_image" class="cover-preview">
+              <img :src="postForm.cover_image" alt="封面预览" class="cover-img" />
+              <el-button
+                type="danger"
+                :icon="Delete"
+                circle
+                class="delete-cover-btn"
+                @click="removeCoverImage"
+              />
+            </div>
+            <el-upload
+              v-else
+              class="cover-uploader"
+              :action="uploadAction"
+              :headers="uploadHeaders"
+              :on-success="handleCoverUploadSuccess"
+              :on-error="handleUploadError"
+              :before-upload="beforeImageUpload"
+              :show-file-list="false"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+            >
+              <div class="upload-placeholder">
+                <el-icon :size="40"><Plus /></el-icon>
+                <div class="upload-text">点击上传封面图片</div>
+                <div class="upload-hint">支持 JPG、PNG、GIF、WEBP 格式，最大 10MB</div>
+              </div>
+            </el-upload>
+          </div>
         </el-form-item>
 
         <el-form-item label="帖子内容" prop="content">
@@ -47,19 +72,27 @@
         </el-form-item>
 
         <el-form-item label="图片列表 (选填)">
-          <div class="images-section">
-            <div v-for="(image, index) in postForm.images" :key="index" class="image-item">
-              <el-input
-                v-model="postForm.images[index]"
-                placeholder="图片URL"
-                style="flex: 1"
-              />
-              <el-button type="danger" :icon="Delete" circle @click="removeImage(index)" />
-            </div>
-            <el-button type="primary" :icon="Plus" @click="addImage">
-              添加图片
-            </el-button>
-          </div>
+          <el-upload
+            class="images-uploader"
+            :action="uploadAction"
+            :headers="uploadHeaders"
+            :on-success="handleImagesUploadSuccess"
+            :on-error="handleUploadError"
+            :before-upload="beforeImageUpload"
+            :file-list="imageFileList"
+            :on-remove="handleImageRemove"
+            list-type="picture-card"
+            multiple
+            :limit="9"
+            accept="image/jpeg,image/png,image/gif,image/webp"
+          >
+            <el-icon :size="24"><Plus /></el-icon>
+            <template #tip>
+              <div class="el-upload__tip">
+                支持 JPG、PNG、GIF、WEBP 格式，单张最大 10MB，最多 9 张
+              </div>
+            </template>
+          </el-upload>
         </el-form-item>
 
         <el-form-item label="发布状态" prop="status">
@@ -94,6 +127,13 @@ const postFormRef = ref(null)
 const submitting = ref(false)
 const editMode = ref('edit')
 
+const uploadAction = '/api/upload/image'
+const uploadHeaders = {
+  Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+}
+
+const imageFileList = ref([])
+
 const postForm = reactive({
   title: '',
   content: '',
@@ -119,15 +159,63 @@ const renderedContent = computed(() => {
 })
 
 function updatePreview() {
-  // computed 会自动更新
 }
 
-function addImage() {
-  postForm.images.push('')
+function beforeImageUpload(file) {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+  if (!allowedTypes.includes(file.type)) {
+    ElMessage.error('只能上传 JPG、PNG、GIF、WEBP 格式的图片')
+    return false
+  }
+
+  const maxSize = 10 * 1024 * 1024
+  if (file.size > maxSize) {
+    ElMessage.error('图片大小不能超过 10MB')
+    return false
+  }
+
+  return true
 }
 
-function removeImage(index) {
-  postForm.images.splice(index, 1)
+function handleCoverUploadSuccess(response) {
+  if (response.code === 200) {
+    postForm.cover_image = response.data.url
+    ElMessage.success('封面图片上传成功')
+  } else {
+    ElMessage.error(response.message || '封面图片上传失败')
+  }
+}
+
+function handleImagesUploadSuccess(response, file, fileList) {
+  if (response.code === 200) {
+    const url = response.data.url
+    if (!postForm.images.includes(url)) {
+      postForm.images.push(url)
+    }
+    imageFileList.value = fileList.map((f, index) => ({
+      ...f,
+      url: postForm.images[index] || f.url
+    }))
+  } else {
+    ElMessage.error(response.message || '图片上传失败')
+  }
+}
+
+function handleImageRemove(file, fileList) {
+  const index = imageFileList.value.findIndex(f => f.uid === file.uid)
+  if (index !== -1 && postForm.images[index]) {
+    postForm.images.splice(index, 1)
+  }
+  imageFileList.value = fileList
+}
+
+function handleUploadError(error) {
+  console.error('上传失败:', error)
+  ElMessage.error('图片上传失败')
+}
+
+function removeCoverImage() {
+  postForm.cover_image = ''
 }
 
 async function handleSubmit() {
@@ -147,10 +235,7 @@ async function handleSubmit() {
     }
 
     if (postForm.images.length > 0) {
-      const validImages = postForm.images.filter(img => img.trim())
-      if (validImages.length > 0) {
-        data.images = validImages
-      }
+      data.images = postForm.images
     }
 
     const res = await postApi.create(data)
@@ -180,6 +265,61 @@ function handleCancel() {
       color: #333;
     }
 
+    .cover-image-section {
+      .cover-preview {
+        position: relative;
+        display: inline-block;
+
+        .cover-img {
+          max-width: 300px;
+          max-height: 200px;
+          border-radius: 4px;
+          object-fit: cover;
+        }
+
+        .delete-cover-btn {
+          position: absolute;
+          top: -12px;
+          right: -12px;
+        }
+      }
+
+      .cover-uploader {
+        :deep(.el-upload) {
+          display: block;
+        }
+
+        .upload-placeholder {
+          width: 300px;
+          height: 200px;
+          border: 2px dashed #d9d9d9;
+          border-radius: 4px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: border-color 0.3s;
+
+          &:hover {
+            border-color: #409EFF;
+          }
+
+          .upload-text {
+            margin-top: 8px;
+            font-size: 14px;
+            color: #606266;
+          }
+
+          .upload-hint {
+            margin-top: 4px;
+            font-size: 12px;
+            color: #909399;
+          }
+        }
+      }
+    }
+
     .markdown-preview {
       min-height: 300px;
       padding: 16px;
@@ -193,11 +333,17 @@ function handleCancel() {
       }
     }
 
-    .images-section {
-      .image-item {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 8px;
+    .images-uploader {
+      :deep(.el-upload-list--picture-card) {
+        .el-upload-list__item {
+          width: 148px;
+          height: 148px;
+        }
+      }
+
+      :deep(.el-upload--picture-card) {
+        width: 148px;
+        height: 148px;
       }
     }
   }

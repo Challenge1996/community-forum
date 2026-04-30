@@ -28,12 +28,23 @@
             :rules="editRules"
             label-position="top"
           >
-            <el-form-item label="头像URL" prop="avatar">
-              <el-input v-model="editForm.avatar" placeholder="请输入头像URL" />
-              <div class="avatar-preview" v-if="editForm.avatar">
-                <el-avatar :size="60" :src="editForm.avatar">
-                  <el-icon :size="24"><User /></el-icon>
-                </el-avatar>
+            <el-form-item label="头像" prop="avatar">
+              <div class="avatar-upload-section">
+                <el-upload
+                  class="avatar-uploader"
+                  :action="uploadAction"
+                  :headers="uploadHeaders"
+                  :show-file-list="false"
+                  :on-success="handleAvatarUploadSuccess"
+                  :on-error="handleUploadError"
+                  :before-upload="beforeAvatarUpload"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                >
+                  <el-avatar :size="100" :src="editForm.avatar || userInfo?.avatar">
+                    <el-icon :size="48"><User /></el-icon>
+                  </el-avatar>
+                </el-upload>
+                <div class="avatar-hint">点击头像可更换图片</div>
               </div>
             </el-form-item>
 
@@ -213,6 +224,11 @@ const editing = ref(false)
 const submitting = ref(false)
 const loadingPosts = ref(false)
 
+const uploadAction = '/api/upload/image'
+const uploadHeaders = {
+  Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+}
+
 const userInfo = ref(null)
 const postCount = ref({
   total: 0,
@@ -231,9 +247,6 @@ const editForm = reactive({
 const editRules = {
   nickname: [
     { max: 50, message: '昵称最多50个字符', trigger: 'blur' }
-  ],
-  avatar: [
-    { type: 'url', message: '请输入有效的URL', trigger: 'blur' }
   ],
   bio: [
     { max: 500, message: '简介最多500个字符', trigger: 'blur' }
@@ -289,6 +302,36 @@ function startEdit() {
 
 function cancelEdit() {
   editing.value = false
+}
+
+function beforeAvatarUpload(file) {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+  if (!allowedTypes.includes(file.type)) {
+    ElMessage.error('只能上传 JPG、PNG、GIF、WEBP 格式的图片')
+    return false
+  }
+
+  const maxSize = 10 * 1024 * 1024
+  if (file.size > maxSize) {
+    ElMessage.error('头像大小不能超过 10MB')
+    return false
+  }
+
+  return true
+}
+
+function handleAvatarUploadSuccess(response) {
+  if (response.code === 200) {
+    editForm.avatar = response.data.url
+    ElMessage.success('头像上传成功')
+  } else {
+    ElMessage.error(response.message || '头像上传失败')
+  }
+}
+
+function handleUploadError(error) {
+  console.error('上传失败:', error)
+  ElMessage.error('图片上传失败')
 }
 
 async function handleSave() {
@@ -454,10 +497,31 @@ onMounted(() => {
       }
     }
 
-    .avatar-preview {
-      margin-top: 12px;
+    .avatar-upload-section {
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+
+      .avatar-uploader {
+        :deep(.el-upload) {
+          cursor: pointer;
+        }
+
+        :deep(.el-avatar) {
+          transition: all 0.3s;
+
+          &:hover {
+            opacity: 0.8;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+          }
+        }
+      }
+
+      .avatar-hint {
+        font-size: 12px;
+        color: #909399;
+      }
     }
 
     .action-buttons {
