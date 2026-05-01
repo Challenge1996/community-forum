@@ -29,3 +29,11 @@ Upload:
     - image/webp
   MaxFiles: 9
   URLPrefix: /uploads
+  StorageType: qiniu
+
+Qiniu:
+  AccessKey: your_access_key_here
+  SecretKey: your_secret_key_here
+  Bucket: your_bucket_name_here
+  Domain: https://your-domain.example.com
+  TokenExpire: 3600

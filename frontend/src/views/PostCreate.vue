@@ -39,13 +39,16 @@
               :headers="uploadHeaders"
               :on-success="handleCoverUploadSuccess"
               :on-error="handleUploadError"
-              :before-upload="beforeImageUpload"
+              :before-upload="beforeCoverUpload"
               :show-file-list="false"
+              :data="uploadData"
               accept="image/jpeg,image/png,image/gif,image/webp"
+              :disabled="uploadingCover"
             >
               <div class="upload-placeholder">
-                <el-icon :size="40"><Plus /></el-icon>
-                <div class="upload-text">点击上传封面图片</div>
+                <el-icon v-if="!uploadingCover" :size="40"><Plus /></el-icon>
+                <el-icon v-else class="is-loading" :size="40"><Loading /></el-icon>
+                <div class="upload-text">{{ uploadingCover ? '上传中...' : '点击上传封面图片' }}</div>
                 <div class="upload-hint">支持 JPG、PNG、GIF、WEBP 格式，最大 10MB</div>
               </div>
             </el-upload>
@@ -81,6 +84,7 @@
             :before-upload="beforeImageUpload"
             :file-list="imageFileList"
             :on-remove="handleImageRemove"
+            :data="uploadData"
             list-type="picture-card"
             multiple
             :limit="9"
@@ -114,23 +118,27 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { ElMessage } from 'element-plus'
 import { postApi } from '../api/post'
+import { uploadApi } from '../api/upload'
 
 const router = useRouter()
 
 const postFormRef = ref(null)
 const submitting = ref(false)
 const editMode = ref('edit')
+const uploadingCover = ref(false)
 
-const uploadAction = '/api/upload/image'
-const uploadHeaders = {
+const uploadConfig = ref(null)
+const uploadAction = ref('/api/upload/image')
+const uploadHeaders = ref({
   Authorization: `Bearer ${localStorage.getItem('token') || ''}`
-}
+})
+const uploadData = ref({})
 
 const imageFileList = ref([])
 
@@ -158,6 +166,33 @@ const renderedContent = computed(() => {
   return DOMPurify.sanitize(rawHtml)
 })
 
+async function initUploadConfig() {
+  try {
+    const config = await uploadApi.getUploadConfig()
+    uploadConfig.value = config
+
+    if (config.storage_type === 'qiniu' && config.qiniu) {
+      uploadAction.value = 'https://upload.qiniup.com'
+      uploadHeaders.value = {}
+      uploadData.value = {
+        token: config.qiniu.up_token
+      }
+    } else {
+      uploadAction.value = '/api/upload/image'
+      uploadHeaders.value = {
+        Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+      }
+      uploadData.value = {}
+    }
+  } catch (error) {
+    console.error('获取上传配置失败:', error)
+    uploadAction.value = '/api/upload/image'
+    uploadHeaders.value = {
+      Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+    }
+  }
+}
+
 function updatePreview() {
 }
 
@@ -174,31 +209,105 @@ function beforeImageUpload(file) {
     return false
   }
 
+  if (uploadConfig.value?.storage_type === 'qiniu' && uploadConfig.value?.qiniu) {
+    uploadData.value = {
+      token: uploadConfig.value.qiniu.up_token
+    }
+  }
+
+  return true
+}
+
+async function beforeCoverUpload(file) {
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+  if (!allowedTypes.includes(file.type)) {
+    ElMessage.error('只能上传 JPG、PNG、GIF、WEBP 格式的图片')
+    return false
+  }
+
+  const maxSize = 10 * 1024 * 1024
+  if (file.size > maxSize) {
+    ElMessage.error('图片大小不能超过 10MB')
+    return false
+  }
+
+  uploadingCover.value = true
+
+  if (uploadConfig.value?.storage_type === 'qiniu' && uploadConfig.value?.qiniu) {
+    try {
+      const result = await uploadApi.uploadToQiniu(
+        file,
+        uploadConfig.value.qiniu.up_token,
+        uploadConfig.value.qiniu.domain
+      )
+      uploadingCover.value = false
+      postForm.cover_image = result.url
+      ElMessage.success('封面图片上传成功')
+      return false
+    } catch (error) {
+      uploadingCover.value = false
+      console.error('封面图片上传失败:', error)
+      ElMessage.error('封面图片上传失败')
+      return false
+    }
+  }
+
   return true
 }
 
 function handleCoverUploadSuccess(response) {
-  if (response.code === 200) {
-    postForm.cover_image = response.data.url
-    ElMessage.success('封面图片上传成功')
+  uploadingCover.value = false
+
+  if (uploadConfig.value?.storage_type === 'qiniu') {
+    if (response.key && uploadConfig.value.qiniu?.domain) {
+      const url = uploadApi.buildQiniuUrl(uploadConfig.value.qiniu.domain, response.key)
+      postForm.cover_image = url
+      ElMessage.success('封面图片上传成功')
+    } else if (response.error) {
+      ElMessage.error(response.error || '封面图片上传失败')
+    } else {
+      ElMessage.error('封面图片上传失败')
+    }
   } else {
-    ElMessage.error(response.message || '封面图片上传失败')
+    if (response.code === 200) {
+      postForm.cover_image = response.data.url
+      ElMessage.success('封面图片上传成功')
+    } else {
+      ElMessage.error(response.message || '封面图片上传失败')
+    }
   }
 }
 
 function handleImagesUploadSuccess(response, file, fileList) {
-  if (response.code === 200) {
-    const url = response.data.url
-    if (!postForm.images.includes(url)) {
-      postForm.images.push(url)
+  let url = null
+
+  if (uploadConfig.value?.storage_type === 'qiniu') {
+    if (response.key && uploadConfig.value.qiniu?.domain) {
+      url = uploadApi.buildQiniuUrl(uploadConfig.value.qiniu.domain, response.key)
+    } else if (response.error) {
+      ElMessage.error(response.error || '图片上传失败')
+      return
+    } else {
+      ElMessage.error('图片上传失败')
+      return
     }
-    imageFileList.value = fileList.map((f, index) => ({
-      ...f,
-      url: postForm.images[index] || f.url
-    }))
   } else {
-    ElMessage.error(response.message || '图片上传失败')
+    if (response.code === 200) {
+      url = response.data.url
+    } else {
+      ElMessage.error(response.message || '图片上传失败')
+      return
+    }
   }
+
+  if (url && !postForm.images.includes(url)) {
+    postForm.images.push(url)
+  }
+
+  imageFileList.value = fileList.map((f, index) => ({
+    ...f,
+    url: postForm.images[index] || f.url
+  }))
 }
 
 function handleImageRemove(file, fileList) {
@@ -210,6 +319,7 @@ function handleImageRemove(file, fileList) {
 }
 
 function handleUploadError(error) {
+  uploadingCover.value = false
   console.error('上传失败:', error)
   ElMessage.error('图片上传失败')
 }
@@ -251,6 +361,10 @@ async function handleSubmit() {
 function handleCancel() {
   router.push('/home')
 }
+
+onMounted(() => {
+  initUploadConfig()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -305,6 +419,10 @@ function handleCancel() {
             border-color: #409EFF;
           }
 
+          .is-loading {
+            animation: rotating 1.5s linear infinite;
+          }
+
           .upload-text {
             margin-top: 8px;
             font-size: 14px;
@@ -346,6 +464,15 @@ function handleCancel() {
         height: 148px;
       }
     }
+  }
+}
+
+@keyframes rotating {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }
 </style>

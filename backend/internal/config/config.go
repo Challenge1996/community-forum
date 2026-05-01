@@ -21,5 +21,13 @@ type Config struct {
 		AllowedTypes   []string
 		MaxFiles       int
 		URLPrefix      string
+		StorageType    string
+	}
+	Qiniu struct {
+		AccessKey   string
+		SecretKey   string
+		Bucket      string
+		Domain      string
+		TokenExpire int64
 	}
 }

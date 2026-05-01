@@ -139,6 +139,11 @@ func main() {
 					Handler: handler.ToggleLikeHandler(ctx),
 				},
 				{
+					Method:  http.MethodGet,
+					Path:    "/api/upload/config",
+					Handler: handler.GetUploadConfigHandler(ctx),
+				},
+				{
 					Method:  http.MethodPost,
 					Path:    "/api/upload/image",
 					Handler: handler.UploadImageHandler(ctx),

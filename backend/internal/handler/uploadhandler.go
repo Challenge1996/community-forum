@@ -10,6 +10,24 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 )
 
+func GetUploadConfigHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userIDStr := r.Header.Get("X-User-ID")
+		if userIDStr == "" {
+			httpx.OkJson(w, model.ErrorResponse(model.StatusUnauthorized, "未授权访问"))
+			return
+		}
+
+		l := upload.NewGetQiniuTokenLogic(r.Context(), svcCtx)
+		resp, err := l.GetUploadConfig()
+		if err != nil {
+			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
+			return
+		}
+		httpx.OkJson(w, resp)
+	}
+}
+
 func UploadImageHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userIDStr := r.Header.Get("X-User-ID")

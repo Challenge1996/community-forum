@@ -215,6 +215,7 @@ import dayjs from 'dayjs'
 import { useUserStore } from '../stores/user'
 import { userApi } from '../api/user'
 import { postApi } from '../api/post'
+import { uploadApi } from '../api/upload'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -224,10 +225,12 @@ const editing = ref(false)
 const submitting = ref(false)
 const loadingPosts = ref(false)
 
-const uploadAction = '/api/upload/image'
-const uploadHeaders = {
+const uploadConfig = ref(null)
+const uploadAction = ref('/api/upload/image')
+const uploadHeaders = ref({
   Authorization: `Bearer ${localStorage.getItem('token') || ''}`
-}
+})
+const uploadData = ref({})
 
 const userInfo = ref(null)
 const postCount = ref({
@@ -251,6 +254,33 @@ const editRules = {
   bio: [
     { max: 500, message: '简介最多500个字符', trigger: 'blur' }
   ]
+}
+
+async function initUploadConfig() {
+  try {
+    const config = await uploadApi.getUploadConfig()
+    uploadConfig.value = config
+
+    if (config.storage_type === 'qiniu' && config.qiniu) {
+      uploadAction.value = 'https://upload.qiniup.com'
+      uploadHeaders.value = {}
+      uploadData.value = {
+        token: config.qiniu.up_token
+      }
+    } else {
+      uploadAction.value = '/api/upload/image'
+      uploadHeaders.value = {
+        Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+      }
+      uploadData.value = {}
+    }
+  } catch (error) {
+    console.error('获取上传配置失败:', error)
+    uploadAction.value = '/api/upload/image'
+    uploadHeaders.value = {
+      Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+    }
+  }
 }
 
 async function fetchUserInfo() {
@@ -317,15 +347,33 @@ function beforeAvatarUpload(file) {
     return false
   }
 
+  if (uploadConfig.value?.storage_type === 'qiniu' && uploadConfig.value?.qiniu) {
+    uploadData.value = {
+      token: uploadConfig.value.qiniu.up_token
+    }
+  }
+
   return true
 }
 
 function handleAvatarUploadSuccess(response) {
-  if (response.code === 200) {
-    editForm.avatar = response.data.url
-    ElMessage.success('头像上传成功')
+  if (uploadConfig.value?.storage_type === 'qiniu') {
+    if (response.key && uploadConfig.value.qiniu?.domain) {
+      const url = uploadApi.buildQiniuUrl(uploadConfig.value.qiniu.domain, response.key)
+      editForm.avatar = url
+      ElMessage.success('头像上传成功')
+    } else if (response.error) {
+      ElMessage.error(response.error || '头像上传失败')
+    } else {
+      ElMessage.error('头像上传失败')
+    }
   } else {
-    ElMessage.error(response.message || '头像上传失败')
+    if (response.code === 200) {
+      editForm.avatar = response.data.url
+      ElMessage.success('头像上传成功')
+    } else {
+      ElMessage.error(response.message || '头像上传失败')
+    }
   }
 }
 
@@ -417,6 +465,7 @@ async function handleDeletePost(post) {
 }
 
 onMounted(() => {
+  initUploadConfig()
   fetchUserInfo()
   fetchPostCount()
   fetchRecentPosts()

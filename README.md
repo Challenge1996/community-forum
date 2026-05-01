@@ -28,7 +28,9 @@
 
 - 用户管理：注册、登录、个人资料修改、头像上传
 - 帖子管理：发布、编辑、删除、草稿箱、分类浏览
-- 图片上传：支持本地上传图片，包括头像、帖子封面、帖子图片列表
+- 图片上传：支持本地上传和七牛云存储两种方式
+  - 本地存储：图片上传到服务器本地
+  - 七牛云存储：图片上传到七牛云 CDN，支持全球加速
 - 评论系统：支持多级评论回复
 - 点赞功能：帖子和评论点赞
 - 权限控制：普通用户和管理员权限区分
@@ -73,16 +75,47 @@ community-forum/
 
 ## 图片上传功能
 
+### 存储方式选择
+
+系统支持两种图片存储方式，可以通过配置文件切换：
+
+#### 1. 本地存储
+图片上传到服务器本地，适合开发和小规模使用。
+
+#### 2. 七牛云存储（推荐）
+图片上传到七牛云 CDN，适合生产环境，支持全球加速和更好的可靠性。
+
 ### 功能说明
 
-系统支持本地上传图片，包括：
+系统支持以下图片上传场景：
 - 用户头像上传
 - 帖子封面图片上传
 - 帖子内容图片列表上传（最多 9 张）
 
 ### 后端 API
 
-#### 单张图片上传
+#### 获取上传配置
+```
+GET /api/upload/config
+Authorization: Bearer <token>
+
+返回:
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "storage_type": "qiniu",  // 或 "local"
+    "qiniu": {
+      "up_token": "your_upload_token",
+      "domain": "https://your-domain.example.com",
+      "bucket": "your-bucket",
+      "token_expire": 3600
+    }
+  }
+}
+```
+
+#### 单张图片上传（本地上传）
 ```
 POST /api/upload/image
 Content-Type: multipart/form-data
@@ -104,7 +137,7 @@ Authorization: Bearer <token>
 }
 ```
 
-#### 多张图片上传
+#### 多张图片上传（本地上传）
 ```
 POST /api/upload/images
 Content-Type: multipart/form-data
@@ -130,7 +163,36 @@ Authorization: Bearer <token>
 }
 ```
 
-#### 静态文件访问
+#### 七牛云直传
+
+当使用七牛云存储时，前端直接上传到七牛云，减轻服务器压力：
+
+1. **获取上传凭证**（调用 `/api/upload/config`）
+2. **直传七牛云**（使用七牛云上传 SDK 或直接 POST 到 `https://upload.qiniup.com`）
+
+七牛云上传请求格式：
+```
+POST https://upload.qiniup.com
+Content-Type: multipart/form-data
+
+参数:
+- token: 从后端获取的上传凭证
+- file: 图片文件
+
+返回:
+{
+  "key": "github-x.png",
+  "hash": "FqKXVdTvIx_mPjOYdjDyUSy_H1jr",
+  "fsize": 6091,
+  "bucket": "if-pbl",
+  "name": "github logo"
+}
+```
+
+3. **构建访问 URL**：使用七牛云域名 + key
+   - 示例：`https://your-domain.example.com/github-x.png`
+
+#### 静态文件访问（本地存储）
 ```
 GET /uploads/<filename>
 
@@ -139,11 +201,13 @@ GET /uploads/<filename>
 
 ### 配置项
 
+#### 基础上传配置
+
 在 `backend/etc/forum-api.yaml` 中配置图片上传：
 
 ```yaml
 Upload:
-  Path: ./uploads           # 上传文件存储路径
+  Path: ./uploads           # 上传文件存储路径（本地存储使用）
   MaxSize: 10485760         # 单文件最大大小（字节），默认 10MB
   AllowedTypes:             # 允许的图片类型
     - image/jpeg
@@ -152,15 +216,51 @@ Upload:
     - image/webp
   MaxFiles: 9               # 一次最多上传文件数
   URLPrefix: /uploads       # 访问 URL 前缀
+  StorageType: qiniu        # 存储类型：local 或 qiniu
 ```
+
+#### 七牛云配置
+
+```yaml
+Qiniu:
+  AccessKey: your_access_key_here    # 七牛云 Access Key
+  SecretKey: your_secret_key_here    # 七牛云 Secret Key
+  Bucket: your_bucket_name_here       # 存储空间名称
+  Domain: https://your-domain.example.com  # 空间域名
+  TokenExpire: 3600                   # 上传凭证有效期（秒）
+```
+
+### 七牛云配置步骤
+
+1. **注册七牛云账号**：访问 https://www.qiniu.com 注册账号
+
+2. **创建存储空间**：
+   - 登录控制台，进入对象存储 Kodo
+   - 点击「新建空间」
+   - 选择存储区域（推荐华东）
+   - 设置访问控制（公开空间即可）
+
+3. **获取密钥**：
+   - 进入「个人中心」→「密钥管理」
+   - 获取 AccessKey 和 SecretKey
+
+4. **绑定域名**：
+   - 进入存储空间设置
+   - 绑定自定义域名（七牛云提供测试域名，但建议使用自定义域名）
+
+5. **更新配置文件**：
+   将获取到的信息填入 `backend/etc/forum-api.yaml` 的 `Qiniu` 配置块
 
 ### 安全特性
 
 1. **文件类型验证**：只允许上传指定的图片类型（JPEG、PNG、GIF、WEBP）
 2. **文件大小限制**：单文件最大 10MB（可配置）
-3. **文件名重命名**：使用 MD5 哈希 + 时间戳生成唯一文件名，防止文件名冲突
-4. **路径遍历防护**：防止通过 `..` 访问上级目录
-5. **子目录检查**：确保文件只能保存在指定的上传目录内
+3. **文件名重命名**：
+   - 本地存储：使用 MD5 哈希 + 时间戳生成唯一文件名
+   - 七牛云存储：七牛云自动生成唯一 key
+4. **路径遍历防护**：防止通过 `..` 访问上级目录（本地存储）
+5. **子目录检查**：确保文件只能保存在指定的上传目录内（本地存储）
+6. **凭证有效期**：七牛云上传凭证有时间限制，过期需要重新获取
 
 ## 安装与运行
 
@@ -391,6 +491,7 @@ go test ./internal/utils/ -v
 - [x] 评论系统
 - [x] 点赞功能
 - [x] 图片本地上传
+- [x] 七牛云存储集成
 - [ ] 搜索功能
 - [ ] 标签系统
 - [ ] 消息通知
