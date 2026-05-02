@@ -4,3 +4,4 @@ backend/backend.pid
 frontend/frontend.pid
 backend/go.sum
 backend/uploads/*
+media/*

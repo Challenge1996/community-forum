@@ -73,7 +73,8 @@ func saveToTempFile(file *multipart.FileHeader) (string, error) {
 	}
 	defer src.Close()
 
-	tempFile, err := os.CreateTemp("", "qiniu-upload-*")
+	ext := getFileExtension(file.Filename, file.Header.Get("Content-Type"))
+	tempFile, err := os.CreateTemp("", "qiniu-upload-*"+ext)
 	if err != nil {
 		return "", fmt.Errorf("创建临时文件失败: %w", err)
 	}
@@ -113,18 +114,23 @@ func UploadFileToQiniu(file *multipart.FileHeader, config *QiniuConfig) (*QiniuU
 	}
 	defer os.Remove(tempFilePath)
 
-	uploadManager := uploader.NewUploadManager(&uploader.UploadManagerOptions{
-		Options: http_client.Options{Credentials: cred},
+	upManager := uploader.NewUploadManager(&uploader.UploadManagerOptions{
+		Options: http_client.Options{
+			Credentials: cred,
+		},
 	})
 
-	err = uploadManager.UploadFile(context.Background(), tempFilePath, &uploader.ObjectOptions{
+	upSigner := uptoken.NewSigner(putPolicy, cred)
+
+	err = upManager.UploadFile(context.Background(), tempFilePath, &uploader.ObjectOptions{
 		BucketName: config.Bucket,
 		ObjectName: &key,
-		UpToken:    uptoken.NewSigner(putPolicy, cred),
+		UpToken:    upSigner,
+		FileName:   key,
 	}, nil)
 
 	if err != nil {
-		return nil, fmt.Errorf("上传到七牛云失败: %w", err)
+		return nil, fmt.Errorf("%s******************上传到七牛云失败: %w", key, err)
 	}
 
 	url := BuildQiniuImageURL(config.Domain, key)
