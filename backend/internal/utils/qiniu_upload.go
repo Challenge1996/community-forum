@@ -3,10 +3,17 @@ package utils
 import (
 	"context"
 	"fmt"
+	"io"
+	"mime/multipart"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/qiniu/go-sdk/v7/storagev2/credentials"
+	"github.com/qiniu/go-sdk/v7/storagev2/http_client"
+	"github.com/qiniu/go-sdk/v7/storagev2/uploader"
 	"github.com/qiniu/go-sdk/v7/storagev2/uptoken"
 )
 
@@ -16,6 +23,15 @@ type QiniuConfig struct {
 	Bucket      string
 	Domain      string
 	TokenExpire int64
+}
+
+type QiniuUploadResult struct {
+	Key      string `json:"key"`
+	Hash     string `json:"hash"`
+	Fsize    int64  `json:"fsize"`
+	Bucket   string `json:"bucket"`
+	URL      string `json:"url"`
+	Filename string `json:"filename"`
 }
 
 type QiniuUploadToken struct {
@@ -30,6 +46,97 @@ var allowedImageTypes = map[string]string{
 	"image/png":  ".png",
 	"image/gif":  ".gif",
 	"image/webp": ".webp",
+}
+
+func getFileExtension(filename string, contentType string) string {
+	ext := strings.ToLower(filepath.Ext(filename))
+	if ext != "" {
+		return ext
+	}
+	if ext, ok := allowedImageTypes[contentType]; ok {
+		return ext
+	}
+	return ".jpg"
+}
+
+func generateQiniuKey(filename string, contentType string) string {
+	ext := getFileExtension(filename, contentType)
+	timestamp := time.Now().Format("20060102")
+	uuidStr := strings.Replace(uuid.New().String(), "-", "", -1)
+	return fmt.Sprintf("images/%s/%s%s", timestamp, uuidStr[:16], ext)
+}
+
+func saveToTempFile(file *multipart.FileHeader) (string, error) {
+	src, err := file.Open()
+	if err != nil {
+		return "", fmt.Errorf("打开文件失败: %w", err)
+	}
+	defer src.Close()
+
+	tempFile, err := os.CreateTemp("", "qiniu-upload-*")
+	if err != nil {
+		return "", fmt.Errorf("创建临时文件失败: %w", err)
+	}
+	defer tempFile.Close()
+
+	_, err = io.Copy(tempFile, src)
+	if err != nil {
+		os.Remove(tempFile.Name())
+		return "", fmt.Errorf("复制文件失败: %w", err)
+	}
+
+	return tempFile.Name(), nil
+}
+
+func UploadFileToQiniu(file *multipart.FileHeader, config *QiniuConfig) (*QiniuUploadResult, error) {
+	if config.AccessKey == "" || config.SecretKey == "" || config.Bucket == "" || config.Domain == "" {
+		return nil, fmt.Errorf("七牛云配置不完整")
+	}
+
+	cred := credentials.NewCredentials(config.AccessKey, config.SecretKey)
+
+	expire := config.TokenExpire
+	if expire <= 0 {
+		expire = 3600
+	}
+
+	putPolicy, err := uptoken.NewPutPolicy(config.Bucket, time.Now().Add(time.Duration(expire)*time.Second))
+	if err != nil {
+		return nil, fmt.Errorf("生成上传策略失败: %w", err)
+	}
+
+	key := generateQiniuKey(file.Filename, file.Header.Get("Content-Type"))
+
+	tempFilePath, err := saveToTempFile(file)
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(tempFilePath)
+
+	uploadManager := uploader.NewUploadManager(&uploader.UploadManagerOptions{
+		Options: http_client.Options{Credentials: cred},
+	})
+
+	err = uploadManager.UploadFile(context.Background(), tempFilePath, &uploader.ObjectOptions{
+		BucketName: config.Bucket,
+		ObjectName: &key,
+		UpToken:    uptoken.NewSigner(putPolicy, cred),
+	}, nil)
+
+	if err != nil {
+		return nil, fmt.Errorf("上传到七牛云失败: %w", err)
+	}
+
+	url := BuildQiniuImageURL(config.Domain, key)
+
+	return &QiniuUploadResult{
+		Key:      key,
+		Hash:     "",
+		Fsize:    file.Size,
+		Bucket:   config.Bucket,
+		URL:      url,
+		Filename: file.Filename,
+	}, nil
 }
 
 func GetQiniuUploadToken(config *QiniuConfig) (*QiniuUploadToken, error) {

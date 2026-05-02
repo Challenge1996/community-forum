@@ -127,7 +127,6 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { ElMessage } from 'element-plus'
 import { postApi } from '../api/post'
-import { uploadApi } from '../api/upload'
 import { useUserStore } from '../stores/user'
 
 const route = useRoute()
@@ -139,12 +138,10 @@ const loading = ref(true)
 const submitting = ref(false)
 const editMode = ref('edit')
 
-const uploadConfig = ref(null)
-const uploadAction = ref('/api/upload/image')
-const uploadHeaders = ref({
+const uploadAction = '/api/upload/image'
+const uploadHeaders = {
   Authorization: `Bearer ${localStorage.getItem('token') || ''}`
-})
-const uploadData = ref({})
+}
 
 const imageFileList = ref([])
 
@@ -173,33 +170,6 @@ const renderedContent = computed(() => {
   const rawHtml = marked.parse(postForm.content)
   return DOMPurify.sanitize(rawHtml)
 })
-
-async function initUploadConfig() {
-  try {
-    const config = await uploadApi.getUploadConfig()
-    uploadConfig.value = config
-
-    if (config.storage_type === 'qiniu' && config.qiniu) {
-      uploadAction.value = 'https://upload.qiniup.com'
-      uploadHeaders.value = {}
-      uploadData.value = {
-        token: config.qiniu.up_token
-      }
-    } else {
-      uploadAction.value = '/api/upload/image'
-      uploadHeaders.value = {
-        Authorization: `Bearer ${localStorage.getItem('token') || ''}`
-      }
-      uploadData.value = {}
-    }
-  } catch (error) {
-    console.error('获取上传配置失败:', error)
-    uploadAction.value = '/api/upload/image'
-    uploadHeaders.value = {
-      Authorization: `Bearer ${localStorage.getItem('token') || ''}`
-    }
-  }
-}
 
 async function fetchPost() {
   loading.value = true
@@ -252,66 +222,31 @@ function beforeImageUpload(file) {
     return false
   }
 
-  if (uploadConfig.value?.storage_type === 'qiniu' && uploadConfig.value?.qiniu) {
-    uploadData.value = {
-      token: uploadConfig.value.qiniu.up_token
-    }
-  }
-
   return true
 }
 
 function handleCoverUploadSuccess(response) {
-  if (uploadConfig.value?.storage_type === 'qiniu') {
-    if (response.key && uploadConfig.value.qiniu?.domain) {
-      const url = uploadApi.buildQiniuUrl(uploadConfig.value.qiniu.domain, response.key)
-      postForm.cover_image = url
-      ElMessage.success('封面图片上传成功')
-    } else if (response.error) {
-      ElMessage.error(response.error || '封面图片上传失败')
-    } else {
-      ElMessage.error('封面图片上传失败')
-    }
+  if (response.code === 200) {
+    postForm.cover_image = response.data.url
+    ElMessage.success('封面图片上传成功')
   } else {
-    if (response.code === 200) {
-      postForm.cover_image = response.data.url
-      ElMessage.success('封面图片上传成功')
-    } else {
-      ElMessage.error(response.message || '封面图片上传失败')
-    }
+    ElMessage.error(response.message || '封面图片上传失败')
   }
 }
 
 function handleImagesUploadSuccess(response, file, fileList) {
-  let url = null
-
-  if (uploadConfig.value?.storage_type === 'qiniu') {
-    if (response.key && uploadConfig.value.qiniu?.domain) {
-      url = uploadApi.buildQiniuUrl(uploadConfig.value.qiniu.domain, response.key)
-    } else if (response.error) {
-      ElMessage.error(response.error || '图片上传失败')
-      return
-    } else {
-      ElMessage.error('图片上传失败')
-      return
+  if (response.code === 200) {
+    const url = response.data.url
+    if (!postForm.images.includes(url)) {
+      postForm.images.push(url)
     }
+    imageFileList.value = fileList.map((f, index) => ({
+      ...f,
+      url: postForm.images[index] || f.url
+    }))
   } else {
-    if (response.code === 200) {
-      url = response.data.url
-    } else {
-      ElMessage.error(response.message || '图片上传失败')
-      return
-    }
+    ElMessage.error(response.message || '图片上传失败')
   }
-
-  if (url && !postForm.images.includes(url)) {
-    postForm.images.push(url)
-  }
-
-  imageFileList.value = fileList.map((f, index) => ({
-    ...f,
-    url: postForm.images[index] || f.url
-  }))
 }
 
 function handleImageRemove(file, fileList) {
@@ -377,7 +312,6 @@ function handleCancel() {
 watch(
   () => route.params.id,
   () => {
-    initUploadConfig()
     fetchPost()
   },
   { immediate: true }

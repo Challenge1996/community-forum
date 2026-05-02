@@ -30,9 +30,16 @@ type UploadImageResp struct {
 	Filename string `json:"filename"`
 	Size     int64  `json:"size"`
 	Type     string `json:"type"`
+	Key      string `json:"key,omitempty"`
+	Hash     string `json:"hash,omitempty"`
 }
 
 func (l *UploadImageLogic) UploadImage(file *multipart.FileHeader) (*model.Response, error) {
+	storageType := l.svcCtx.Config.Upload.StorageType
+	if storageType == "" {
+		storageType = "local"
+	}
+
 	uploadConfig := &utils.UploadConfig{
 		UploadPath:   l.svcCtx.Config.Upload.Path,
 		MaxSize:      l.svcCtx.Config.Upload.MaxSize,
@@ -45,17 +52,53 @@ func (l *UploadImageLogic) UploadImage(file *multipart.FileHeader) (*model.Respo
 		return model.ErrorResponse(model.StatusBadRequest, err.Error()), nil
 	}
 
-	result, err := utils.SaveFile(file, uploadConfig)
-	if err != nil {
-		l.Logger.Errorf("保存文件失败: %v", err)
-		return model.ErrorResponse(model.StatusInternalError, "上传失败"), err
-	}
+	var resp *UploadImageResp
 
-	resp := &UploadImageResp{
-		URL:      result.URL,
-		Filename: result.Filename,
-		Size:     result.Size,
-		Type:     result.Type,
+	if storageType == "qiniu" && utils.IsQiniuEnabled(&utils.QiniuConfig{
+		AccessKey: l.svcCtx.Config.Qiniu.AccessKey,
+		SecretKey: l.svcCtx.Config.Qiniu.SecretKey,
+		Bucket:    l.svcCtx.Config.Qiniu.Bucket,
+		Domain:    l.svcCtx.Config.Qiniu.Domain,
+	}) {
+		qiniuConfig := &utils.QiniuConfig{
+			AccessKey:   l.svcCtx.Config.Qiniu.AccessKey,
+			SecretKey:   l.svcCtx.Config.Qiniu.SecretKey,
+			Bucket:      l.svcCtx.Config.Qiniu.Bucket,
+			Domain:      l.svcCtx.Config.Qiniu.Domain,
+			TokenExpire: l.svcCtx.Config.Qiniu.TokenExpire,
+		}
+
+		result, err := utils.UploadFileToQiniu(file, qiniuConfig)
+		if err != nil {
+			l.Logger.Errorf("上传到七牛云失败: %v", err)
+			return model.ErrorResponse(model.StatusInternalError, "上传失败: "+err.Error()), err
+		}
+
+		resp = &UploadImageResp{
+			URL:      result.URL,
+			Filename: result.Filename,
+			Size:     result.Fsize,
+			Type:     file.Header.Get("Content-Type"),
+			Key:      result.Key,
+			Hash:     result.Hash,
+		}
+
+		l.Logger.Infof("七牛云上传成功: url=%s, key=%s", result.URL, result.Key)
+	} else {
+		result, err := utils.SaveFile(file, uploadConfig)
+		if err != nil {
+			l.Logger.Errorf("保存文件失败: %v", err)
+			return model.ErrorResponse(model.StatusInternalError, "上传失败"), err
+		}
+
+		resp = &UploadImageResp{
+			URL:      result.URL,
+			Filename: result.Filename,
+			Size:     result.Size,
+			Type:     result.Type,
+		}
+
+		l.Logger.Infof("本地上传成功: url=%s", result.URL)
 	}
 
 	return model.SuccessResponse(resp), nil
@@ -83,6 +126,11 @@ type UploadMultipleImagesResp struct {
 }
 
 func (l *UploadMultipleImagesLogic) UploadMultipleImages(files []*multipart.FileHeader) (*model.Response, error) {
+	storageType := l.svcCtx.Config.Upload.StorageType
+	if storageType == "" {
+		storageType = "local"
+	}
+
 	uploadConfig := &utils.UploadConfig{
 		UploadPath:   l.svcCtx.Config.Upload.Path,
 		MaxSize:      l.svcCtx.Config.Upload.MaxSize,
@@ -99,6 +147,16 @@ func (l *UploadMultipleImagesLogic) UploadMultipleImages(files []*multipart.File
 		return model.ErrorResponse(model.StatusBadRequest, fmt.Sprintf("一次最多上传%d张图片", maxFiles)), nil
 	}
 
+	qiniuConfig := &utils.QiniuConfig{
+		AccessKey:   l.svcCtx.Config.Qiniu.AccessKey,
+		SecretKey:   l.svcCtx.Config.Qiniu.SecretKey,
+		Bucket:      l.svcCtx.Config.Qiniu.Bucket,
+		Domain:      l.svcCtx.Config.Qiniu.Domain,
+		TokenExpire: l.svcCtx.Config.Qiniu.TokenExpire,
+	}
+
+	useQiniu := storageType == "qiniu" && utils.IsQiniuEnabled(qiniuConfig)
+
 	var successCount int
 	var failedCount int
 	var images []*UploadImageResp
@@ -112,21 +170,44 @@ func (l *UploadMultipleImagesLogic) UploadMultipleImages(files []*multipart.File
 			continue
 		}
 
-		result, err := utils.SaveFile(file, uploadConfig)
-		if err != nil {
-			l.Logger.Errorf("保存文件失败: %v, 文件名: %s", err, file.Filename)
-			failedCount++
-			errors = append(errors, file.Filename+": 上传失败")
-			continue
+		var resp *UploadImageResp
+
+		if useQiniu {
+			result, err := utils.UploadFileToQiniu(file, qiniuConfig)
+			if err != nil {
+				l.Logger.Errorf("上传到七牛云失败: %v, 文件名: %s", err, file.Filename)
+				failedCount++
+				errors = append(errors, file.Filename+": 上传失败")
+				continue
+			}
+
+			resp = &UploadImageResp{
+				URL:      result.URL,
+				Filename: result.Filename,
+				Size:     result.Fsize,
+				Type:     file.Header.Get("Content-Type"),
+				Key:      result.Key,
+				Hash:     result.Hash,
+			}
+		} else {
+			result, err := utils.SaveFile(file, uploadConfig)
+			if err != nil {
+				l.Logger.Errorf("保存文件失败: %v, 文件名: %s", err, file.Filename)
+				failedCount++
+				errors = append(errors, file.Filename+": 上传失败")
+				continue
+			}
+
+			resp = &UploadImageResp{
+				URL:      result.URL,
+				Filename: result.Filename,
+				Size:     result.Size,
+				Type:     result.Type,
+			}
 		}
 
 		successCount++
-		images = append(images, &UploadImageResp{
-			URL:      result.URL,
-			Filename: result.Filename,
-			Size:     result.Size,
-			Type:     result.Type,
-		})
+		images = append(images, resp)
 	}
 
 	resp := &UploadMultipleImagesResp{
