@@ -1,0 +1,6 @@
+backend/logs/*
+frontend/node_modules/*
+backend/backend.pid
+frontend/frontend.pid
+backend/go.sum
+backend/uploads/*
