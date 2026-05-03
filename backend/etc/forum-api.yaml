@@ -1,0 +1,39 @@
+Name: forum-api
+Host: 0.0.0.0
+Port: 18888
+
+Mysql:
+  DataSource: root:123456@tcp(127.0.0.1:3306)/community_forum?charset=utf8mb4&parseTime=true&loc=Local
+
+Jwt:
+  AccessSecret: forum-jwt-secret-key-2024-very-secure
+  AccessExpire: 86400
+
+Log:
+  ServiceName: forum-api
+  Mode: file
+  Path: ./logs
+  Level: info
+
+Redis:
+  Host: 127.0.0.1:6379
+  Type: node
+
+Upload:
+  Path: ./uploads
+  MaxSize: 10485760
+  AllowedTypes:
+    - image/jpeg
+    - image/png
+    - image/gif
+    - image/webp
+  MaxFiles: 9
+  URLPrefix: /uploads
+  StorageType: qiniu
+
+Qiniu:
+  AccessKey: your_access_key_here
+  SecretKey: your_secret_key_here
+  Bucket: your_bucket_name_here
+  Domain: https://your-domain.example.com
+  TokenExpire: 3600
