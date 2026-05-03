@@ -61,7 +61,7 @@ func (l *CreatePostLogic) CreatePost(userIDStr string, req *model.PostCreateReq)
 		Title:           req.Title,
 		Content:         req.Content,
 		CoverImage:      req.CoverImage,
-		Images:          req.Images,
+		Images:          model.StringArray(req.Images),
 		Status:          status,
 		LastCommentedAt: &now,
 	}
@@ -237,7 +237,7 @@ func (l *UpdatePostLogic) UpdatePost(postIDStr string, userIDStr string, userRol
 		updates["cover_image"] = req.CoverImage
 	}
 	if req.Images != nil {
-		updates["images"] = req.Images
+		updates["images"] = model.StringArray(req.Images)
 	}
 	if req.Status != "" {
 		updates["status"] = req.Status
