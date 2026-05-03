@@ -58,16 +58,16 @@ type PostCreateReq struct {
 	Content    string   `json:"content" validate:"required"`
 	CoverImage string   `json:"cover_image"`
 	Images     []string `json:"images"`
-	Status     string   `json:"status" validate:"oneof=draft published"`
+	Status     string   `json:"status" validate:"omitempty,oneof=draft published"`
 }
 
 type PostUpdateReq struct {
 	CategoryID int64    `json:"category_id" validate:"min=0"`
-	Title      string   `json:"title" validate:"min=1,max=200"`
+	Title      string   `json:"title" validate:"omitempty,min=1,max=200"`
 	Content    string   `json:"content"`
 	CoverImage string   `json:"cover_image"`
 	Images     []string `json:"images"`
-	Status     string   `json:"status" validate:"oneof=draft published archived deleted"`
+	Status     string   `json:"status" validate:"omitempty,oneof=draft published archived deleted"`
 }
 
 type PostDetailResp struct {

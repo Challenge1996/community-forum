@@ -170,10 +170,10 @@ func (suite *PostLogicTestSuite) TestGetPostList_WithChildCategoryFilter() {
 func (suite *PostLogicTestSuite) TestGetPostList_TopPostsFirst() {
 	user := testhelper.CreateTestUser()
 
-	post1 := testhelper.CreateTestPost(user.ID, 0, "普通帖子1", "内容")
+	testhelper.CreateTestPost(user.ID, 0, "普通帖子1", "内容")
 	post2 := testhelper.CreateTestPost(user.ID, 0, "置顶帖子", "内容")
 	testhelper.TestDB.Model(post2).Update("is_top", true)
-	post3 := testhelper.CreateTestPost(user.ID, 0, "普通帖子2", "内容")
+	testhelper.CreateTestPost(user.ID, 0, "普通帖子2", "内容")
 
 	logic := NewGetPostListLogic(suite.ctx, suite.svcCtx)
 
@@ -300,7 +300,7 @@ func (suite *PostLogicTestSuite) TestTogglePostTop_Untoggle() {
 		IsTop:  false,
 	}
 
-	resp, err := logic.TogglePostTop(req, "admin")
+	_, err := logic.TogglePostTop(req, "admin")
 
 	assert.NoError(suite.T(), err)
 
@@ -374,7 +374,7 @@ func (suite *PostLogicTestSuite) TestDeletePost_UpdateCategoryPostCount() {
 	category := testhelper.CreateTestCategory("开发专区", "development", 0)
 
 	post1 := testhelper.CreateTestPost(user.ID, category.ID, "测试帖子1", "内容")
-	post2 := testhelper.CreateTestPost(user.ID, category.ID, "测试帖子2", "内容")
+	testhelper.CreateTestPost(user.ID, category.ID, "测试帖子2", "内容")
 
 	testhelper.TestDB.Model(&model.Category{}).Where("id = ?", category.ID).Update("post_count", 2)
 
