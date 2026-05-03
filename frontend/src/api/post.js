@@ -27,5 +27,9 @@ export const postApi = {
 
   getCount() {
     return request.get('/post/count')
+  },
+
+  toggleTop(data) {
+    return request.post('/post/top', data)
   }
 }

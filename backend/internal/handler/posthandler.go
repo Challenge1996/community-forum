@@ -117,6 +117,8 @@ func GetPostListHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		pageSizeStr := r.URL.Query().Get("page_size")
 		userIDStr := r.URL.Query().Get("user_id")
 		status := r.URL.Query().Get("status")
+		categoryIDStr := r.URL.Query().Get("category_id")
+		sortBy := r.URL.Query().Get("sort_by")
 
 		page := 1
 		pageSize := 10
@@ -138,7 +140,7 @@ func GetPostListHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 		}
 
 		l := post.NewGetPostListLogic(r.Context(), svcCtx)
-		resp, err := l.GetPostList(req, userIDStr, status)
+		resp, err := l.GetPostList(req, userIDStr, status, categoryIDStr, sortBy)
 		if err != nil {
 			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return
@@ -157,6 +159,32 @@ func GetPostCountHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 
 		l := post.NewGetPostCountLogic(r.Context(), svcCtx)
 		resp, err := l.GetPostCount(userIDStr)
+		if err != nil {
+			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
+			return
+		}
+		httpx.OkJson(w, resp)
+	}
+}
+
+func TogglePostTopHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userIDStr := r.Header.Get("X-User-ID")
+		if userIDStr == "" {
+			httpx.OkJson(w, model.ErrorResponse(model.StatusUnauthorized, "未授权访问"))
+			return
+		}
+
+		userRole := r.Header.Get("X-Role")
+
+		var req model.PostTopReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			httpx.OkJson(w, model.ErrorResponse(model.StatusBadRequest, "参数解析失败"))
+			return
+		}
+
+		l := post.NewTogglePostTopLogic(r.Context(), svcCtx)
+		resp, err := l.TogglePostTop(&req, userRole)
 		if err != nil {
 			httpx.OkJson(w, model.ErrorResponse(model.StatusInternalError, err.Error()))
 			return

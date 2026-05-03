@@ -5,6 +5,7 @@ import (
 	"community-forum/internal/svc"
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -78,7 +79,11 @@ func (l *CreateCommentLogic) CreateComment(userIDStr string, req *model.CommentC
 		return model.ErrorResponse(model.StatusInternalError, "评论失败"), err
 	}
 
-	l.svcCtx.DB.Model(&post).Update("comment_count", gorm.Expr("comment_count + ?", 1))
+	now := time.Now()
+	l.svcCtx.DB.Model(&post).Updates(map[string]interface{}{
+		"comment_count":     gorm.Expr("comment_count + ?", 1),
+		"last_commented_at": now,
+	})
 
 	return model.SuccessResponse(map[string]interface{}{
 		"comment_id": comment.ID,

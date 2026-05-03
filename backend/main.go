@@ -86,6 +86,21 @@ func main() {
 				Path:    "/api/comment/list",
 				Handler: handler.GetCommentListHandler(ctx),
 			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/api/category/list",
+				Handler: handler.GetCategoryListHandler(ctx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/api/category/tree",
+				Handler: handler.GetCategoryTreeHandler(ctx),
+			},
+			{
+				Method:  http.MethodGet,
+				Path:    "/api/category/detail",
+				Handler: handler.GetCategoryDetailHandler(ctx),
+			},
 		},
 	)
 
@@ -152,6 +167,26 @@ func main() {
 					Method:  http.MethodPost,
 					Path:    "/api/upload/images",
 					Handler: handler.UploadMultipleImagesHandler(ctx),
+				},
+				{
+					Method:  http.MethodPost,
+					Path:    "/api/category/create",
+					Handler: handler.CreateCategoryHandler(ctx),
+				},
+				{
+					Method:  http.MethodPut,
+					Path:    "/api/category/update",
+					Handler: handler.UpdateCategoryHandler(ctx),
+				},
+				{
+					Method:  http.MethodDelete,
+					Path:    "/api/category/delete",
+					Handler: handler.DeleteCategoryHandler(ctx),
+				},
+				{
+					Method:  http.MethodPost,
+					Path:    "/api/post/top",
+					Handler: handler.TogglePostTopHandler(ctx),
 				},
 			}...,
 		),

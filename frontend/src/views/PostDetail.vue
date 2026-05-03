@@ -7,6 +7,11 @@
     <template v-else>
       <el-card class="post-card">
         <div class="post-header">
+          <div class="post-tags" v-if="post.is_top || post.category">
+            <el-tag v-if="post.is_top" type="danger" effect="dark" size="small">置顶</el-tag>
+            <el-tag v-if="post.category" type="info" size="small">{{ post.category.name }}</el-tag>
+          </div>
+          
           <h1 class="post-title">{{ post.title }}</h1>
 
           <div class="post-meta">
@@ -21,6 +26,15 @@
             </div>
 
             <div class="post-actions" v-if="canEdit">
+              <el-button 
+                v-if="userStore.isAdmin" 
+                :type="post.is_top ? 'warning' : 'default'" 
+                size="small" 
+                @click="handleToggleTop"
+              >
+                <el-icon><Top /></el-icon>
+                {{ post.is_top ? '取消置顶' : '置顶' }}
+              </el-button>
               <el-button type="primary" size="small" @click="goToEditPost">
                 <el-icon><Edit /></el-icon>
                 编辑
@@ -276,10 +290,13 @@ const post = ref({
   title: '',
   content: '',
   user_id: null,
+  category_id: null,
+  category: null,
   view_count: 0,
   like_count: 0,
   comment_count: 0,
   is_liked: false,
+  is_top: false,
   author: null,
   created_at: null
 })
@@ -359,6 +376,20 @@ async function handleLike() {
     post.value.like_count = res.data.like_count
   } catch (error) {
     console.error('点赞失败:', error)
+  }
+}
+
+async function handleToggleTop() {
+  try {
+    await postApi.toggleTop({
+      post_id: post.value.id,
+      is_top: !post.value.is_top
+    })
+    post.value.is_top = !post.value.is_top
+    ElMessage.success(post.value.is_top ? '置顶成功' : '取消置顶成功')
+  } catch (error) {
+    console.error('置顶操作失败:', error)
+    ElMessage.error('操作失败')
   }
 }
 
@@ -548,6 +579,14 @@ onMounted(() => {
     margin-bottom: 20px;
 
     .post-header {
+      .post-tags {
+        margin-bottom: 12px;
+        
+        .el-tag {
+          margin-right: 8px;
+        }
+      }
+
       .post-title {
         margin: 0 0 16px 0;
         font-size: 24px;

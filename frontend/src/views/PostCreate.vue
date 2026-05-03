@@ -11,6 +11,18 @@
         :rules="postRules"
         label-position="top"
       >
+        <el-form-item label="选择板块" prop="category_id">
+          <el-cascader
+            v-model="postForm.category_id"
+            :options="categoryOptions"
+            :props="{ value: 'id', label: 'name', children: 'children', checkStrictly: true }"
+            placeholder="请选择帖子所属板块"
+            clearable
+            filterable
+            style="width: 100%"
+          />
+        </el-form-item>
+
         <el-form-item label="帖子标题" prop="title">
           <el-input
             v-model="postForm.title"
@@ -114,18 +126,20 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive } from 'vue'
+import { ref, computed, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { ElMessage } from 'element-plus'
 import { postApi } from '../api/post'
+import { categoryApi } from '../api/category'
 
 const router = useRouter()
 
 const postFormRef = ref(null)
 const submitting = ref(false)
 const editMode = ref('edit')
+const categoryOptions = ref([])
 
 const uploadAction = '/api/upload/image'
 const uploadHeaders = {
@@ -139,7 +153,8 @@ const postForm = reactive({
   content: '',
   cover_image: '',
   images: [],
-  status: 'published'
+  status: 'published',
+  category_id: []
 })
 
 const postRules = {
@@ -157,6 +172,15 @@ const renderedContent = computed(() => {
   const rawHtml = marked.parse(postForm.content)
   return DOMPurify.sanitize(rawHtml)
 })
+
+async function fetchCategoryTree() {
+  try {
+    const res = await categoryApi.getTree()
+    categoryOptions.value = res.data || []
+  } catch (error) {
+    console.error('获取分类树失败:', error)
+  }
+}
 
 function updatePreview() {
 }
@@ -230,6 +254,10 @@ async function handleSubmit() {
       status: postForm.status
     }
 
+    if (postForm.category_id && postForm.category_id.length > 0) {
+      data.category_id = postForm.category_id[postForm.category_id.length - 1]
+    }
+
     if (postForm.cover_image) {
       data.cover_image = postForm.cover_image
     }
@@ -251,6 +279,10 @@ async function handleSubmit() {
 function handleCancel() {
   router.push('/home')
 }
+
+onMounted(() => {
+  fetchCategoryTree()
+})
 </script>
 
 <style lang="scss" scoped>
